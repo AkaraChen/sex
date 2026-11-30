@@ -52,6 +52,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
+        shell: bash # job defaults replace the workflow's, so repeat it (Windows would get pwsh)
         working-directory: packages/searxng/nuitka
     steps:
       - uses: actions/checkout@v7
