@@ -55,27 +55,31 @@ describe.skipIf(!binary)("real SearXNG binary, parent killed", () => {
   test.each([
     ["the extracted server", "1"],
     ["the onefile binary", "0"],
-  ])("%s exits when the process that started it dies", async (_label, reuse) => {
-    const parent = spawn(process.execPath, [join(import.meta.dir, "fixtures", "start-real.ts")], {
-      env: { ...process.env, SEARXNG_BINARY: binary, REUSE_EXTRACTION: reuse },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    const url = await new Promise<string>((resolve, reject) => {
-      let out = "";
-      parent.stdout.on("data", (chunk: Buffer) => {
-        out += chunk.toString();
-        const match = /URL (\S+)/.exec(out);
-        if (match) resolve(match[1] as string);
+  ])(
+    "%s exits when the process that started it dies",
+    async (_label, reuse) => {
+      const parent = spawn(process.execPath, [join(import.meta.dir, "fixtures", "start-real.ts")], {
+        env: { ...process.env, SEARXNG_BINARY: binary, REUSE_EXTRACTION: reuse },
+        stdio: ["ignore", "pipe", "inherit"],
       });
-      parent.once("exit", (code) => reject(new Error(`parent exited with ${code} before the server was ready`)));
-    });
-    const client = createClient({ baseUrl: url });
-    expect(await client.health()).toBe(true);
-    parent.kill("SIGKILL"); // no exit handlers run; on Windows this is TerminateProcess
-    const deadline = Date.now() + 15_000;
-    while ((await client.health({ signal: AbortSignal.timeout(1000) })) && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    expect(await client.health()).toBe(false);
-  }, 200_000);
+      const url = await new Promise<string>((resolve, reject) => {
+        let out = "";
+        parent.stdout.on("data", (chunk: Buffer) => {
+          out += chunk.toString();
+          const match = /URL (\S+)/.exec(out);
+          if (match) resolve(match[1] as string);
+        });
+        parent.once("exit", (code) => reject(new Error(`parent exited with ${code} before the server was ready`)));
+      });
+      const client = createClient({ baseUrl: url });
+      expect(await client.health()).toBe(true);
+      parent.kill("SIGKILL"); // no exit handlers run; on Windows this is TerminateProcess
+      const deadline = Date.now() + 15_000;
+      while ((await client.health({ signal: AbortSignal.timeout(1000) })) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      expect(await client.health()).toBe(false);
+    },
+    200_000,
+  );
 });

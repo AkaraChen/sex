@@ -50,11 +50,21 @@ export async function startLocalRegistry(tarballDir: string): Promise<LocalRegis
           },
         };
         res.writeHead(200, { "Content-Type": "application/json" });
-        return void res.end(JSON.stringify({ name: manifest.name, "dist-tags": { latest: manifest.version }, versions: { [manifest.version]: version } }));
+        return void res.end(
+          JSON.stringify({
+            name: manifest.name,
+            "dist-tags": { latest: manifest.version },
+            versions: { [manifest.version]: version },
+          }),
+        );
       }
       if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405).end();
-      const upstream = await fetch(`${UPSTREAM}${url.pathname}${url.search}`, { headers: { accept: req.headers.accept ?? "application/json" } });
-      res.writeHead(upstream.status, { "Content-Type": upstream.headers.get("content-type") ?? "application/octet-stream" });
+      const upstream = await fetch(`${UPSTREAM}${url.pathname}${url.search}`, {
+        headers: { accept: req.headers.accept ?? "application/json" },
+      });
+      res.writeHead(upstream.status, {
+        "Content-Type": upstream.headers.get("content-type") ?? "application/octet-stream",
+      });
       res.end(Buffer.from(await upstream.arrayBuffer()));
     } catch (error) {
       res.writeHead(502, { "Content-Type": "text/plain" }).end(String(error));
@@ -62,5 +72,9 @@ export async function startLocalRegistry(tarballDir: string): Promise<LocalRegis
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  return { url: `${origin}/`, packages: [...local.keys()], close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return {
+    url: `${origin}/`,
+    packages: [...local.keys()],
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
 }

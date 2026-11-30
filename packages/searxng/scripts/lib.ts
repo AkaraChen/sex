@@ -2,17 +2,22 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { parseArgs, type ParseArgsConfig } from "node:util";
+import { type ParseArgsConfig, parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
 
+/** packages/searxng: the client package, with nuitka/ and scripts/ beside its sources. */
 export const ROOT = join(import.meta.dir, "..");
-export const CLIENT_DIR = join(ROOT, "packages", "client");
+export const CLIENT_DIR = ROOT;
 export const DEFAULT_NPM_DIR = join(ROOT, "dist-npm");
 export const MAIN_PACKAGE = "@searxng-js/searxng";
-export const REPOSITORY = "AkaraChen/searxng";
+export const REPOSITORY = "AkaraChen/sex";
+/** Where this package lives in the repository. */
+export const PACKAGE_PATH = "packages/searxng";
+/** Release tags are searxng-v<version>; plain v* tags belong to sex. */
+export const TAG_PREFIX = "searxng-v";
 /** npm trusted publishing checks repository.url against the workflow's repository. */
 export const REPOSITORY_URL = `git+https://github.com/${REPOSITORY}.git`;
-export const RELEASE_WORKFLOW = "release.yml";
+export const RELEASE_WORKFLOW = "searxng-release.yml";
 export const RELEASE_ENVIRONMENT = "npm";
 
 export function log(message: string): void {
@@ -48,13 +53,17 @@ export function run(
     child.stderr?.on("data", (chunk: Buffer) => (err += chunk));
     child.once("error", reject);
     child.once("exit", (code) =>
-      code === 0 ? resolve(out) : reject(new Error(`${cmd} ${argv.join(" ")} exited with ${code}${err ? `\n${err}` : ""}`)),
+      code === 0
+        ? resolve(out)
+        : reject(new Error(`${cmd} ${argv.join(" ")} exited with ${code}${err ? `\n${err}` : ""}`)),
     );
   });
 }
 
 export async function sha256File(path: string): Promise<string> {
-  return createHash("sha256").update(await readFile(path)).digest("hex");
+  return createHash("sha256")
+    .update(await readFile(path))
+    .digest("hex");
 }
 
 export async function readJson<T>(path: string): Promise<T> {

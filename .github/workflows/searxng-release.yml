@@ -1,13 +1,14 @@
-name: release
+name: searxng-release
 
-# Builds and tests the binaries (the ci workflow), assembles and packs the npm
-# packages, install-tests them on every platform through a local registry, and
-# on a v* tag publishes them with npm trusted publishing (OIDC, no token) and
-# creates the GitHub release. Run it by hand for a full dry run.
-# First release: see "Releasing" in README.md (scripts/bootstrap-npm.ts).
+# Releases packages/searxng: @searxng-js/searxng and its platform packages @searxng-js/<os>-<cpu>.
+# Builds and tests the binaries (the searxng-ci workflow), assembles and packs the npm packages, install-tests them
+# on every platform through a local registry, and on a searxng-v* tag publishes them with npm trusted publishing
+# (OIDC, no token) and creates the GitHub release. Plain v* tags are sex's own release (release.yml).
+# Run it by hand for a full dry run. npm trusts this file by name: renaming it breaks publishing until every
+# package's trusted publisher on npmjs.com is updated. See packages/searxng/docs/internals.md, "Releasing".
 on:
   push:
-    tags: ["v*"]
+    tags: ["searxng-v*"]
   workflow_dispatch:
 
 permissions:
@@ -19,38 +20,43 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Tag matches the package version
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/searxng-v')
         run: |
-          version="$(jq -r .version packages/client/package.json)"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match packages/client/package.json version $version" >&2
+          version="$(jq -r .version packages/searxng/package.json)"
+          if [ "searxng-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match packages/searxng/package.json version $version" >&2
             exit 1
           fi
 
   ci:
     needs: version
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/searxng-ci.yml
 
   pack:
     needs: ci
     runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: packages/searxng
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile --omit optional
       - uses: actions/download-artifact@v8
         with:
           pattern: searxng-*
-          path: artifacts
+          path: packages/searxng/artifacts
       - run: bun scripts/assemble-packages.ts --artifacts artifacts --require-all
       - run: bun scripts/pack.ts --require-all
       - uses: actions/upload-artifact@v7
         with:
           name: tarballs
-          path: dist-npm/tarballs
+          path: packages/searxng/dist-npm/tarballs
           if-no-files-found: error
 
   install-test:
@@ -65,27 +71,33 @@ jobs:
     defaults:
       run:
         shell: bash
+        working-directory: packages/searxng
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
       - uses: actions/download-artifact@v8
         with:
           name: tarballs
-          path: dist-npm/tarballs
+          path: packages/searxng/dist-npm/tarballs
       # bun also checks an app built with bun build --compile, as sex ships it
       - run: bun scripts/install-test.ts --tarballs dist-npm/tarballs --pm ${{ matrix.pm }} ${{ matrix.pm == 'bun' && '--compile' || '' }}
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/searxng-v')
     needs: install-test
     runs-on: ubuntu-26.04
     environment: npm
     permissions:
       contents: write # the GitHub release
       id-token: write # npm trusted publishing
+    defaults:
+      run:
+        working-directory: packages/searxng
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -93,10 +105,12 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
       - uses: actions/download-artifact@v8
         with:
           name: tarballs
-          path: tarballs
+          path: packages/searxng/tarballs
       # Trusted publishing needs npm 11.5.1 or newer.
       - run: npm install -g npm@^11.15.0
       - name: Publish the platform packages, then the main package
@@ -104,7 +118,7 @@ jobs:
         # adds provenance.
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${GITHUB_REF_NAME#searxng-v}"
           case "$version" in
             *-*) pre="${version#*-}"; tag="${pre%%[^a-z]*}"; tag="${tag:-next}" ;;
             *) tag=latest ;;
@@ -134,4 +148,5 @@ jobs:
         run: |
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" tarballs/*.tgz tarballs/SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes $prerelease
+          # --latest=false: the repository's "latest" release stays sex's own.
+          gh release create "$GITHUB_REF_NAME" tarballs/*.tgz tarballs/SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes --latest=false $prerelease

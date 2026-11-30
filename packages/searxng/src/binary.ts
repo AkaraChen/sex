@@ -18,7 +18,8 @@ export class SearxngBinaryError extends Error {
 // installed for the other targets).
 async function importPlatformPackage(): Promise<string | undefined> {
   if (process.platform === "linux" && process.arch === "x64") return (await import("@searxng-js/linux-x64")).default;
-  if (process.platform === "darwin" && process.arch === "arm64") return (await import("@searxng-js/darwin-arm64")).default;
+  if (process.platform === "darwin" && process.arch === "arm64")
+    return (await import("@searxng-js/darwin-arm64")).default;
   if (process.platform === "win32" && process.arch === "x64") return (await import("@searxng-js/win32-x64")).default;
   return undefined;
 }
@@ -34,7 +35,9 @@ export async function resolveBinary(): Promise<string> {
   const target = TARGETS.find((t) => t.os === process.platform && t.cpu === process.arch);
   if (!target) {
     const supported = TARGETS.map((t) => t.id).join(", ");
-    throw new SearxngBinaryError(`No prebuilt SearXNG binary for ${host} (supported: ${supported}). Pass binaryPath or set SEARXNG_BINARY.`);
+    throw new SearxngBinaryError(
+      `No prebuilt SearXNG binary for ${host} (supported: ${supported}). Pass binaryPath or set SEARXNG_BINARY.`,
+    );
   }
   let path: string | undefined;
   try {

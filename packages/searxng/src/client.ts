@@ -1,7 +1,10 @@
 import type { SearchParams, SearchResponse, SearxngConfig } from "./types.ts";
 
 /** The subset of `fetch` the client uses; pass your own for proxies, retries or tests. */
-export type FetchLike = (url: string, init: { headers?: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
+export type FetchLike = (
+  url: string,
+  init: { headers?: Record<string, string>; signal: AbortSignal },
+) => Promise<Response>;
 
 export interface ClientOptions {
   /** e.g. `http://127.0.0.1:8888` (a trailing slash or path prefix is fine). */

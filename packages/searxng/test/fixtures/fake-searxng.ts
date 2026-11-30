@@ -25,9 +25,17 @@ createServer((req, res) => {
     res.end("OK");
   } else if (url.pathname === "/search") {
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ query: url.searchParams.get("q"), params: Object.fromEntries(url.searchParams), results: [] }));
+    res.end(
+      JSON.stringify({ query: url.searchParams.get("q"), params: Object.fromEntries(url.searchParams), results: [] }),
+    );
   } else if (url.pathname === "/env") {
-    res.end(JSON.stringify({ secret: process.env.SEARXNG_SECRET, extra: process.env.FAKE_EXTRA, settings: process.env.SEARXNG_SETTINGS_PATH }));
+    res.end(
+      JSON.stringify({
+        secret: process.env.SEARXNG_SECRET,
+        extra: process.env.FAKE_EXTRA,
+        settings: process.env.SEARXNG_SETTINGS_PATH,
+      }),
+    );
   } else {
     res.statusCode = 404;
     res.end("not found");

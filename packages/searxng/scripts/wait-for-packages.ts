@@ -9,7 +9,7 @@
  * (404s included), so each probe asks for that representation without cache,
  * and a package needs two successful polls in a row.
  */
-import { packageName, TARGETS } from "../packages/client/src/targets.ts";
+import { packageName, TARGETS } from "../src/targets.ts";
 import { args, fail, log } from "./lib.ts";
 
 const values = args({ version: { type: "string" }, timeout: { type: "string" }, interval: { type: "string" } });
@@ -21,7 +21,10 @@ const ACCEPT = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=
 async function resolves(name: string): Promise<boolean> {
   try {
     const url = `https://registry.npmjs.org/${name.replace("/", "%2f")}?t=${Date.now()}-${Math.random()}`;
-    const res = await fetch(url, { headers: { accept: ACCEPT, "cache-control": "no-cache" }, signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(url, {
+      headers: { accept: ACCEPT, "cache-control": "no-cache" },
+      signal: AbortSignal.timeout(30_000),
+    });
     if (!res.ok) return false;
     const packument = (await res.json()) as { versions?: Record<string, unknown> };
     return Boolean(packument.versions?.[version]);

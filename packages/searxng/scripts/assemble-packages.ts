@@ -13,7 +13,7 @@
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { packageName, type Target, TARGETS } from "../packages/client/src/targets.ts";
+import { packageName, TARGETS, type Target } from "../src/targets.ts";
 import {
   args,
   CLIENT_DIR,
@@ -21,12 +21,14 @@ import {
   fail,
   log,
   MAIN_PACKAGE,
+  PACKAGE_PATH,
   REPOSITORY,
   REPOSITORY_URL,
   ROOT,
   readJson,
   run,
   sha256File,
+  TAG_PREFIX,
 } from "./lib.ts";
 
 interface BuildInfo {
@@ -45,7 +47,8 @@ const values = args({
 if (!values.artifacts) fail("--artifacts <dir> is required");
 const outDir = values.out ?? DEFAULT_NPM_DIR;
 const { version } = await readJson<{ version: string }>(join(CLIENT_DIR, "package.json"));
-const sourceCommit = process.env.GITHUB_SHA ?? (await run("git", ["rev-parse", "HEAD"], { cwd: ROOT, capture: true })).trim();
+const sourceCommit =
+  process.env.GITHUB_SHA ?? (await run("git", ["rev-parse", "HEAD"], { cwd: ROOT, capture: true })).trim();
 
 const artifactDir = (t: Target) => join(values.artifacts as string, `searxng-${t.id}`, "build");
 const present = TARGETS.filter((t) => existsSync(join(artifactDir(t), t.executable)));
@@ -63,7 +66,7 @@ function manifest(t: Target, info: BuildInfo) {
     version,
     description: `SearXNG as one executable for ${describe(t)}, used by ${MAIN_PACKAGE}`,
     license: "AGPL-3.0-or-later",
-    repository: { type: "git", url: REPOSITORY_URL, directory: "nuitka" },
+    repository: { type: "git", url: REPOSITORY_URL, directory: `${PACKAGE_PATH}/nuitka` },
     os: [t.os],
     cpu: [t.cpu],
     ...(t.libc ? { libc: [t.libc] } : {}),
@@ -80,7 +83,7 @@ function manifest(t: Target, info: BuildInfo) {
 }
 
 function notices(info: BuildInfo): string {
-  const source = `https://github.com/${REPOSITORY}/tree/v${version}`;
+  const source = `https://github.com/${REPOSITORY}/tree/${TAG_PREFIX}${version}/${PACKAGE_PATH}`;
   return `# Third-party notices
 
 \`bin/\` holds [SearXNG](https://github.com/searxng/searxng) (AGPL-3.0-or-later), compiled with
@@ -150,7 +153,9 @@ async function checkNativeLicences(t: Target, src: string): Promise<void> {
   const libs = (await readFile(list, "utf8")).split(/\r?\n/).filter(Boolean);
   const unknown = libs.filter((lib) => !COVERED_NATIVE.some((re) => re.test(lib)));
   if (unknown.length) {
-    fail(`${t.id}: no licence on record for ${unknown.join(", ")}; add it to nuitka/third-party-licenses and COVERED_NATIVE`);
+    fail(
+      `${t.id}: no licence on record for ${unknown.join(", ")}; add it to nuitka/third-party-licenses and COVERED_NATIVE`,
+    );
   }
 }
 
@@ -180,7 +185,8 @@ for (const t of present) {
   if (existsSync(join(src, "licenses"))) await cp(join(src, "licenses"), join(dir, "licenses"), { recursive: true });
   else if (values["require-all"]) fail(`${t.id}: build/licenses is missing`);
   await cp(join(ROOT, "nuitka", "third-party-licenses"), join(dir, "licenses", "static"), { recursive: true });
-  await cp(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
+  // AGPL-3.0-or-later, like everything built from nuitka/; the LICENSE beside package.json is the client's MIT.
+  await cp(join(ROOT, "nuitka", "LICENSE"), join(dir, "LICENSE"));
   const buildInfo = { ...info, binary: `bin/${t.executable}`, sha256, package: packageName(t), version, sourceCommit };
   await writeFile(join(dir, "BUILD-INFO.json"), `${JSON.stringify(buildInfo, null, 2)}\n`);
   await writeFile(join(dir, "package.json"), `${JSON.stringify(manifest(t, info), null, 2)}\n`);

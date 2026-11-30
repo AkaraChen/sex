@@ -11,8 +11,10 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // The published package's `types` point at dist/, which only `npm pack` builds; type-check its sources here.
+    "paths": { "@searxng-js/searxng": ["./packages/searxng/src/index.ts"] }
   },
   "include": ["packages/**/*.ts", "apps/**/*.ts"],
-  "exclude": ["**/*.gen.ts", "dist", "node_modules"]
+  "exclude": ["**/*.gen.ts", "dist", "node_modules", "packages/searxng/dist", "packages/searxng/nuitka"]
 }

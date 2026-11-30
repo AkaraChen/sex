@@ -9,9 +9,9 @@
  *   1. publishes a placeholder 0.0.0 of every package that does not exist yet,
  *      waits until the registry serves it (npm processes new publishes
  *      asynchronously, sometimes for minutes) and deprecates it,
- *   2. trusts .github/workflows/release.yml of AkaraChen/searxng (GitHub
+ *   2. trusts .github/workflows/searxng-release.yml of AkaraChen/sex (GitHub
  *      environment "npm") to publish every package,
- * and the v<version> tag must be pushed within 2 days afterwards.
+ * and the searxng-v<version> tag must be pushed within 2 days afterwards.
  *
  * It uses your npm login (`npm login` first) and needs 2FA on the account;
  * npm asks for it at the first publish or trust call. A granular token that
@@ -21,8 +21,18 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { packageName, TARGETS } from "../packages/client/src/targets.ts";
-import { args, fail, log, MAIN_PACKAGE, RELEASE_ENVIRONMENT, RELEASE_WORKFLOW, REPOSITORY, REPOSITORY_URL, run } from "./lib.ts";
+import { packageName, TARGETS } from "../src/targets.ts";
+import {
+  args,
+  fail,
+  log,
+  MAIN_PACKAGE,
+  RELEASE_ENVIRONMENT,
+  RELEASE_WORKFLOW,
+  REPOSITORY,
+  REPOSITORY_URL,
+  run,
+} from "./lib.ts";
 
 const PLACEHOLDER = "0.0.0";
 const DEPRECATION = "Placeholder that let npm trusted publishing be set up; install 0.1.0 or later.";
@@ -40,7 +50,9 @@ log(`npm user: ${user}`);
 
 /** Packages of the scope, as the owner sees them: includes ones npm is still processing. */
 async function scopePackages(): Promise<string[]> {
-  const out = await npm(["access", "list", "packages", MAIN_PACKAGE.split("/")[0] as string, "--json"], true).catch(() => "{}");
+  const out = await npm(["access", "list", "packages", MAIN_PACKAGE.split("/")[0] as string, "--json"], true).catch(
+    () => "{}",
+  );
   return Object.keys(JSON.parse(out || "{}") as Record<string, string>);
 }
 
@@ -59,7 +71,8 @@ async function waitServed(name: string): Promise<NonNullable<Awaited<ReturnType<
   for (;;) {
     const doc = await packument(name);
     if (doc) return doc;
-    if (Date.now() > deadline) fail(`${name} is still not served by the registry after 30 minutes; run this script again later`);
+    if (Date.now() > deadline)
+      fail(`${name} is still not served by the registry after 30 minutes; run this script again later`);
     log(`waiting for the registry to serve ${name}`);
     await new Promise((resolve) => setTimeout(resolve, 15_000));
   }
@@ -74,15 +87,27 @@ try {
 
   if (values["dry-run"]) {
     for (const name of missing) log(`would publish ${name}@${PLACEHOLDER}`);
-    for (const name of packages) log(`would deprecate ${name}@${PLACEHOLDER} if it exists and trust ${name} -> ${REPOSITORY} ${RELEASE_WORKFLOW} (environment ${RELEASE_ENVIRONMENT})`);
+    for (const name of packages)
+      log(
+        `would deprecate ${name}@${PLACEHOLDER} if it exists and trust ${name} -> ${REPOSITORY} ${RELEASE_WORKFLOW} (environment ${RELEASE_ENVIRONMENT})`,
+      );
   } else {
     for (const name of missing) {
       const pkgDir = join(dir, name.replace("/", "__"));
       await mkdir(pkgDir);
       const license = name === MAIN_PACKAGE ? "MIT" : "AGPL-3.0-or-later";
-      const manifest = { name, version: PLACEHOLDER, description: DEPRECATION, license, repository: { type: "git", url: REPOSITORY_URL } };
+      const manifest = {
+        name,
+        version: PLACEHOLDER,
+        description: DEPRECATION,
+        license,
+        repository: { type: "git", url: REPOSITORY_URL },
+      };
       await writeFile(join(pkgDir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-      await writeFile(join(pkgDir, "README.md"), `# ${name}\n\n${DEPRECATION}\n\nSee https://github.com/${REPOSITORY}.\n`);
+      await writeFile(
+        join(pkgDir, "README.md"),
+        `# ${name}\n\n${DEPRECATION}\n\nSee https://github.com/${REPOSITORY}.\n`,
+      );
       await npm(["publish", pkgDir, "--access", "public"]);
     }
 
@@ -96,7 +121,19 @@ try {
         log(`${name} already has a trust relationship, skipping`);
         continue;
       }
-      await npm(["trust", "github", name, "--file", RELEASE_WORKFLOW, "--repo", REPOSITORY, "--env", RELEASE_ENVIRONMENT, "--allow-publish", "--yes"]);
+      await npm([
+        "trust",
+        "github",
+        name,
+        "--file",
+        RELEASE_WORKFLOW,
+        "--repo",
+        REPOSITORY,
+        "--env",
+        RELEASE_ENVIRONMENT,
+        "--allow-publish",
+        "--yes",
+      ]);
     }
     log("done. Push the release tag within 2 days, or the trust configurations expire.");
   }

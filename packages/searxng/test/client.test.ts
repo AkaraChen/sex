@@ -6,8 +6,10 @@ const server = Bun.serve({
   fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/healthz") return new Response("OK");
-    if (url.pathname === "/search" && !url.searchParams.get("q")) return Response.json({ error: "No query" }, { status: 400 });
-    if (url.pathname === "/search") return Response.json({ query: url.searchParams.get("q"), results: [], answers: [] });
+    if (url.pathname === "/search" && !url.searchParams.get("q"))
+      return Response.json({ error: "No query" }, { status: 400 });
+    if (url.pathname === "/search")
+      return Response.json({ query: url.searchParams.get("q"), results: [], answers: [] });
     if (url.pathname === "/config") return Response.json({ engines: [{ name: "wikipedia" }] });
     if (url.pathname === "/slow") return new Promise(() => {});
     return new Response("nope", { status: 500 });
@@ -69,7 +71,9 @@ describe("createClient", () => {
     const slow = createClient({ baseUrl, timeoutMs: 100, fetch: (_url, init) => fetch(`${baseUrl}slow`, init) });
     expect(slow.config()).rejects.toThrow();
     const controller = new AbortController();
-    const pending = createClient({ baseUrl, fetch: (_u, init) => fetch(`${baseUrl}slow`, init) }).config({ signal: controller.signal });
+    const pending = createClient({ baseUrl, fetch: (_u, init) => fetch(`${baseUrl}slow`, init) }).config({
+      signal: controller.signal,
+    });
     controller.abort();
     expect(pending).rejects.toThrow();
   });

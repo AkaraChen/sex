@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { packageName, TARGETS } from "../packages/client/src/targets.ts";
+import { packageName, TARGETS } from "../src/targets.ts";
 import { args, CLIENT_DIR, DEFAULT_NPM_DIR, fail, log, readJson, run, sha256File } from "./lib.ts";
 
 const values = args({ "npm-dir": { type: "string" }, "require-all": { type: "boolean" } });
@@ -33,7 +33,8 @@ if (present.length === 0) fail(`no assembled packages in ${npmDir}`);
 for (const t of present) {
   const dir = join(npmDir, t.id);
   const pkg = await readJson<{ version: string }>(join(dir, "package.json"));
-  if (pkg.version !== manifest.version) fail(`${packageName(t)} is ${pkg.version}, the main package is ${manifest.version}; assemble again`);
+  if (pkg.version !== manifest.version)
+    fail(`${packageName(t)} is ${pkg.version}, the main package is ${manifest.version}; assemble again`);
   await run("npm", ["pack", "--pack-destination", out], { cwd: dir });
 }
 

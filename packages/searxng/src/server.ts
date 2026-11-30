@@ -110,7 +110,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sea
   } catch (err) {
     throw new StartServerError(`cannot start SearXNG: ${(err as Error).message}`, "");
   }
-  const extraction = options.reuseExtraction === false ? undefined : await extractedServer(binaryPath).catch(() => undefined);
+  const extraction =
+    options.reuseExtraction === false ? undefined : await extractedServer(binaryPath).catch(() => undefined);
   options.signal?.throwIfAborted();
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? (await freePort(host));
@@ -208,9 +209,11 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sea
     try {
       while (!(await client.health({ signal: AbortSignal.timeout(2000) }))) {
         if (spawnError) throw new StartServerError(`cannot start ${executable}: ${spawnError.message}`, output);
-        if (hasExited) throw new StartServerError(`SearXNG exited with code ${child.exitCode} before it was ready`, output);
+        if (hasExited)
+          throw new StartServerError(`SearXNG exited with code ${child.exitCode} before it was ready`, output);
         options.signal?.throwIfAborted();
-        if (Date.now() > deadline) throw new StartServerError(`SearXNG did not answer /healthz within ${timeoutMs} ms`, output);
+        if (Date.now() > deadline)
+          throw new StartServerError(`SearXNG did not answer /healthz within ${timeoutMs} ms`, output);
         await sleep(100);
       }
     } catch (err) {

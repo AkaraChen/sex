@@ -1,6 +1,6 @@
 # Internals
 
-Engineering notes for [searxng-js](../README.md): how the binary is built and released, what it measures, what had to change for SearXNG to run under Nuitka, and what can break.
+Engineering notes for [searxng-js](README.md): how the binary is built and released, what it measures, what had to change for SearXNG to run under Nuitka, and what can break.
 
 ## Client
 
@@ -25,20 +25,24 @@ You need Python 3.13 and a C compiler (gcc/clang; MSVC on Windows). Run `build/s
 
 ## Releasing
 
-`.github/workflows/release.yml` runs on `v*` tags; started by hand it is a full dry run without the publish job. It calls the ci workflow (build, smoke test and client tests on every platform), then:
+This package lives in the sex monorepo (`packages/searxng`; it moved there from AkaraChen/searxng, now archived, with its history). Its workflows are `.github/workflows/searxng-ci.yml` (on changes under `packages/searxng/`) and `.github/workflows/searxng-release.yml`, which runs on `searxng-v*` tags: plain `v*` tags are sex's own release. Started by hand the release is a full dry run without the publish job. It calls searxng-ci (build, smoke test and client tests on every platform), then:
 
 1. `scripts/assemble-packages.ts` turns the build artifacts into `@searxng-js/<target>` packages (binary, `index.js` for Node, `index.bun.js` for Bun's file import, `BUILD-INFO.json` with the SHA-256, AGPL `LICENSE`, `THIRD-PARTY-NOTICES.md` with the corresponding source, `licenses/` from the bundled Python distributions and CPython).
 2. `scripts/pack.ts` packs them and the main package, adding `optionalDependencies` on the platform packages at the same version only for `npm pack`.
 3. `scripts/install-test.ts` installs the tarballs through a local registry on Linux, macOS and Windows, with npm (checked under Node) and bun (checked under Bun, and as a `bun build --compile` executable run without `node_modules`). Each install must pick exactly its platform package and start SearXNG with `startServer()` alone.
 4. On a tag, the publish job publishes the platform packages, waits until the registry serves them (`scripts/wait-for-packages.ts`), publishes the main package, and creates the GitHub release with the tarballs and `SHA256SUMS`. It uses npm trusted publishing: GitHub's OIDC token, no npm token, provenance added by npm. It runs in the GitHub environment `npm`, where you can require an approval.
 
-The tag must match `packages/client/package.json`'s version; versions with a `-suffix` go to that dist-tag (`0.2.0-rc.1` → `rc`) and become a prerelease.
+The tag is `searxng-v` plus `packages/searxng/package.json`'s version (`searxng-v0.2.0`); versions with a `-suffix` go to that dist-tag (`0.2.0-rc.1` → `rc`) and become a prerelease. A version that is already on npm is skipped, so a failed publish can be re-run.
+
+`package.json` pins `optionalDependencies` on the last published platform packages: that is what sex installs, type-checks, tests and embeds in its own build, without building SearXNG. `scripts/pack.ts` replaces them with the release version in the tarball. After a release, bump the pins to it (and `bun install`) so sex picks up the new binaries.
 
 First release: npm can only trust a package that exists, and a new trust configuration expires unless it publishes within 2 days. So:
 
 1. Run the release workflow by hand and let it pass.
-2. Logged in to npm (`npm login`) as an owner of the `@searxng-js` org, with 2FA and npm 11.15 or newer: `bun scripts/bootstrap-npm.ts` (try `--dry-run` first). It publishes a deprecated placeholder `0.0.0` of each package and trusts `release.yml` of this repository (environment `npm`) for each.
-3. Within 2 days: `git tag v0.1.0 && git push origin v0.1.0`.
+2. Logged in to npm (`npm login`) as an owner of the `@searxng-js` org, with 2FA and npm 11.15 or newer: `bun scripts/bootstrap-npm.ts` in `packages/searxng` (try `--dry-run` first). It publishes a deprecated placeholder `0.0.0` of each package and trusts `searxng-release.yml` of AkaraChen/sex (environment `npm`) for each. Packages that already have a trusted publisher are left alone: change those on npmjs.com (package → Settings → Trusted publishing).
+3. Within 2 days: `git tag searxng-v0.1.0 && git push origin searxng-v0.1.0`.
+
+A new package (a new platform) needs step 2 for that package. The GitHub environment `npm` must exist in AkaraChen/sex.
 
 ## Results in CI
 
@@ -146,7 +150,7 @@ What can break on a SearXNG upgrade:
 - a new module-level import of something stubbed or excluded (pygments, typer, valkey, `lxml.objectify`, `lxml.sax`, `lxml.builder`; `lxml.html.builder` imports the last). The build still succeeds, but the binary fails at start with Nuitka's "actively excluded" ImportError, and `smoke.py` catches that.
 - another file-system lookup of package contents. That is how both bugs above were found; the smoke test's `engines loaded ≥ 100` check catches engine loading.
 - new lazily imported modules that Nuitka cannot see.
-- `/config` or result fields that change shape, which needs updating `packages/client/src/types.ts`.
+- `/config` or result fields that change shape, which needs updating `src/types.ts`.
 
 ## Upkeep
 
@@ -162,7 +166,7 @@ All trims are build flags, small Nuitka user plugins (`strip_plugin.py`, `pyc_pl
 
 ## Licences
 
-- **This repository:** AGPL-3.0-or-later, except `packages/client` (`@searxng-js/searxng`), which is MIT: it only spawns the binary and talks HTTP to it. The binary packages are AGPL-3.0-or-later.
+- **This package:** `nuitka/`, `scripts/` and `docs/` are AGPL-3.0-or-later (full text in `nuitka/LICENSE`). The client, `@searxng-js/searxng` (`src/`, `test/`), is MIT (`LICENSE`): it only spawns the binary and talks HTTP to it. The binary packages are AGPL-3.0-or-later.
 - **SearXNG** is AGPL-3.0-or-later. Anyone who distributes a binary must offer the corresponding source. That source is SearXNG at the pinned commit plus this repository (build flags, plugins, entry script, stubs). Shipping the `.py` sources inside the binary does not replace that offer.
 - **curl_cffi** is MIT. Its wheel statically links curl-impersonate/libcurl (curl licence), BoringSSL (OpenSSL/SSLeay and ISC for older code, Apache-2.0 for newer code), nghttp2/nghttp3 (MIT), brotli (MIT), zstd (BSD), zlib, and libidn2 (LGPL-3.0+/GPL-2.0+). The wheel ships only curl_cffi's own MIT text; `nuitka/third-party-licenses/` has their full texts at the pinned versions (plus libidn2's libunistring, c-ares, ngtcp2, and what lxml, PyYAML and cffi link), and every binary package ships them in `licenses/static/` together with the licence files of all bundled Python distributions and CPython.
 - **Others:** CPython (PSF), lxml (BSD) with libxml2/libxslt (MIT), babel (BSD, CLDR data under the Unicode licence), Flask/Werkzeug/Jinja2 (BSD), PyYAML (MIT), msgspec (BSD), certifi (MPL-2.0). Nuitka's runtime is compiled into the binary; it is AGPL-3.0 with the Nuitka Runtime Library Exception.

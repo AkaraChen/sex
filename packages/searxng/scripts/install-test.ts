@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { packageName, TARGETS } from "../packages/client/src/targets.ts";
+import { packageName, TARGETS } from "../src/targets.ts";
 import { args, DEFAULT_NPM_DIR, fail, log, MAIN_PACKAGE, run, tarballManifest } from "./lib.ts";
 import { startLocalRegistry } from "./local-registry.ts";
 
@@ -75,10 +75,19 @@ try {
   await mkdir(project);
   await writeFile(
     join(project, "package.json"),
-    JSON.stringify({ name: "searxng-install-test", private: true, type: "module", dependencies: { [MAIN_PACKAGE]: version } }, null, 2),
+    JSON.stringify(
+      { name: "searxng-install-test", private: true, type: "module", dependencies: { [MAIN_PACKAGE]: version } },
+      null,
+      2,
+    ),
   );
   await writeFile(join(project, "check.mjs"), CHECK);
-  const env = { ...process.env, npm_config_registry: registry.url, npm_config_cache: join(work, "npm-cache"), BUN_INSTALL_CACHE_DIR: join(work, "bun-cache") };
+  const env = {
+    ...process.env,
+    npm_config_registry: registry.url,
+    npm_config_cache: join(work, "npm-cache"),
+    BUN_INSTALL_CACHE_DIR: join(work, "bun-cache"),
+  };
   if (pm === "npm") {
     await run("npm", ["install", "--no-audit", "--no-fund", "--registry", registry.url], { cwd: project, env });
   } else {
@@ -94,7 +103,8 @@ try {
   const runtime = pm === "npm" ? "node" : "bun";
   const plain = parseCheck(await run(runtime, ["check.mjs"], { cwd: project, env, capture: true }));
   log(`${runtime}: ${JSON.stringify(plain)}`);
-  if (!plain.binary.replaceAll("\\", "/").includes(`node_modules/@searxng-js/${target.id}/`)) fail(`binary not from ${packageName(target)}: ${plain.binary}`);
+  if (!plain.binary.replaceAll("\\", "/").includes(`node_modules/@searxng-js/${target.id}/`))
+    fail(`binary not from ${packageName(target)}: ${plain.binary}`);
 
   if (values.compile) {
     const exe = join(work, "compiled", process.platform === "win32" ? "check.exe" : "check");
@@ -104,7 +114,8 @@ try {
     const compiledEnv = { ...env, XDG_CACHE_HOME: cache, LOCALAPPDATA: cache };
     const compiled = parseCheck(await run(exe, [], { cwd: join(work, "compiled"), env: compiledEnv, capture: true }));
     log(`compiled: ${JSON.stringify(compiled)}`);
-    if (!compiled.binary.startsWith(join(cache, "searxng-js"))) fail(`compiled binary not unpacked to ${cache}: ${compiled.binary}`);
+    if (!compiled.binary.startsWith(join(cache, "searxng-js")))
+      fail(`compiled binary not unpacked to ${cache}: ${compiled.binary}`);
     if (!existsSync(compiled.binary)) fail(`${compiled.binary} does not exist`);
   }
   log("install test passed");

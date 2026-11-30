@@ -14,7 +14,11 @@ describe("startServer (fake binary)", () => {
     expect(server.url).toBe(`http://127.0.0.1:${server.port}`);
     expect(await server.client.health()).toBe(true);
     const res = await server.client.search({ q: "hi", language: "de" });
-    expect((res as unknown as { params: Record<string, string> }).params).toMatchObject({ q: "hi", format: "json", language: "de" });
+    expect((res as unknown as { params: Record<string, string> }).params).toMatchObject({
+      q: "hi",
+      format: "json",
+      language: "de",
+    });
     expect(await (await fetch(`${server.url}/env`)).json()).toMatchObject({ secret: "s3cret", extra: "yes" });
     await server.stop();
     // Windows has no SIGTERM: kill() is TerminateProcess, so the exit code is not 0 there.

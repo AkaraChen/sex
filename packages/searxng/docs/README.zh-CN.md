@@ -3,7 +3,7 @@
 [English](README.md) · **简体中文**
 
 [![npm](https://img.shields.io/npm/v/@searxng-js/searxng)](https://www.npmjs.com/package/@searxng-js/searxng)
-[![ci](https://github.com/AkaraChen/searxng/actions/workflows/ci.yml/badge.svg)](https://github.com/AkaraChen/searxng/actions/workflows/ci.yml)
+[![searxng-ci](https://github.com/AkaraChen/sex/actions/workflows/searxng-ci.yml/badge.svg)](https://github.com/AkaraChen/sex/actions/workflows/searxng-ci.yml)
 
 给 Node / Bun 应用加上网页搜索：不要 API key，不要 Docker，不要 Python。`npm install` 之后调用 `startServer()`，本机就跑起一个私有的 [SearXNG](https://github.com/searxng/searxng) 元搜索引擎，并附带类型完整的客户端。
 
@@ -52,7 +52,7 @@ npm install @searxng-js/searxng   # 或 pnpm add / bun add / yarn add
 | macOS arm64 | `@searxng-js/darwin-arm64` | Apple 芯片 |
 | Windows x64 | `@searxng-js/win32-x64` | |
 
-其他平台可以[自行构建二进制](docs/internals.md#building-the-binary)，再通过 `binaryPath` 传入路径。
+其他平台可以[自行构建二进制](internals.md#building-the-binary)，再通过 `binaryPath` 传入路径。
 
 ## 用法
 
@@ -147,7 +147,7 @@ const client = createClient({ baseUrl: "https://searx.example.org" });   // 该�
 2. CI 在 Linux、macOS、Windows 上构建并测试二进制。发布时每个平台的二进制各自作为一个 npm 包（设置了 `os`/`cpu`/`libc`），作为主包的可选依赖。
 3. `startServer()` 找到二进制、写入配置，在空闲端口上用随机密钥启动它。二进制本身是个启动器，每次启动都要校验已解压的文件；首次启动之后，客户端会跳过它、直接运行已解压的服务，省下约 0.5 秒和 35 MiB 内存。它持有服务的 stdin 管道并设置 `SEARXNG_EXIT_ON_STDIN_EOF=1`，因此即使退出处理函数没来得及执行，你的进程一退出服务也会退出。
 
-更多细节见 [docs/internals.md](docs/internals.md)（英文）：体积与启动时间的测量、两个只在编译版中出现的 bug、可移植性以及发布流程。
+更多细节见 [docs/internals.md](internals.md)（英文）：体积与启动时间的测量、两个只在编译版中出现的 bug、可移植性以及发布流程。
 
 ## 与其他方式对比
 
@@ -176,11 +176,11 @@ python build.py build      # -> build/searxng[.exe]
 python smoke.py            # 启动二进制并跑几个真实查询
 ```
 
-需要 Python 3.13 和 C 编译器。用自己构建的二进制跑客户端测试：在 `packages/client` 下执行 `SEARXNG_BINARY=../../nuitka/build/searxng bun test`。发布流程见 [docs/internals.md](docs/internals.md#releasing)。
+需要 Python 3.13 和 C 编译器。用自己构建的二进制跑客户端测试：在 `packages/searxng` 下执行 `SEARXNG_BINARY=nuitka/build/searxng bun test`。发布流程见 [docs/internals.md](internals.md#releasing)。
 
 ## 许可证
 
-- `@searxng-js/searxng`（`packages/client` 中的客户端）采用 **MIT**：它只负责启动二进制并通过 HTTP 通信。
+- `@searxng-js/searxng`（`packages/searxng` 中的客户端）采用 **MIT**：它只负责启动二进制并通过 HTTP 通信。
 - 二进制包及本仓库其余部分与 SearXNG 一样采用 **AGPL-3.0-or-later**。每个二进制包都附带所有打包内容的许可证全文，并注明对应源码的位置。
 
 基于 [SearXNG](https://github.com/searxng/searxng) 和 [Nuitka](https://nuitka.net) 构建。本项目与 SearXNG 官方无关。
