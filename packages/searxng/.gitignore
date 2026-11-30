@@ -1,0 +1,8 @@
+searxng/
+.venv/
+build/
+dist/
+__pycache__/
+*.pyc
+node_modules/
+dist-npm/

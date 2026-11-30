@@ -1,0 +1,109 @@
+name: searxng-ci
+
+# packages/searxng: the SearXNG binary (Nuitka, every platform) and the @searxng-js/searxng client tested against
+# it. sex's own ci workflow does not build the binary; it uses the published platform packages that
+# packages/searxng/package.json pins. searxng-release calls this workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/searxng/**
+      - .github/workflows/searxng-*.yml
+  pull_request:
+    paths:
+      - packages/searxng/**
+      - .github/workflows/searxng-*.yml
+  workflow_dispatch:
+  workflow_call:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  client:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - working-directory: packages/searxng
+        run: bun run check
+      - working-directory: packages/searxng
+        run: bun run build
+      # Without the pinned platform package, so the tests for a missing binary run too. (Not --omit optional:
+      # TypeScript 7's compiler is an optional dependency as well.)
+      - working-directory: packages/searxng
+        run: rm -rf node_modules/@searxng-js && bun run test
+
+  binary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux builds on the oldest supported Ubuntu on purpose: compiled code
+          # needs the build host's glibc or newer (22.04: 2.35). The linux-test
+          # job below runs this binary on the newest Ubuntu.
+          - { os: ubuntu-22.04, target: linux-x64 }
+          - { os: macos-26, target: darwin-arm64 }
+          - { os: windows-2025, target: win32-x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash # job defaults replace the workflow's, so repeat it (Windows would get pwsh)
+        working-directory: packages/searxng/nuitka
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Fetch SearXNG
+        run: python build.py fetch
+      - name: Install build dependencies
+        run: python -m pip install -r searxng/requirements.txt -r requirements-build.txt
+      - name: Build
+        run: python build.py build
+      - name: Smoke test
+        run: python smoke.py
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Client tests against the binary
+        working-directory: packages/searxng
+        run: SEARXNG_BINARY="$(jq -r .binary nuitka/build/build-info.json)" bun test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: searxng-${{ matrix.target }}
+          path: |
+            packages/searxng/nuitka/build/searxng
+            packages/searxng/nuitka/build/searxng.exe
+            packages/searxng/nuitka/build/build-info.json
+            packages/searxng/nuitka/build/licenses
+            packages/searxng/nuitka/settings.yml
+          if-no-files-found: error
+
+  linux-test:
+    # The ubuntu-22.04 build on the newest Ubuntu.
+    needs: binary
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: searxng-linux-x64
+          path: packages/searxng/nuitka
+      - run: chmod +x packages/searxng/nuitka/build/searxng # artifacts drop the executable bit
+      - name: Smoke test
+        working-directory: packages/searxng/nuitka
+        run: python3 smoke.py
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Client tests against the binary
+        working-directory: packages/searxng
+        run: SEARXNG_BINARY="$(jq -r .binary nuitka/build/build-info.json)" bun test
