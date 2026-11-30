@@ -28,14 +28,15 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      # Without the pinned platform packages, so the tests for a missing binary run too.
-      - run: bun install --frozen-lockfile --omit optional
+      - run: bun install --frozen-lockfile
       - working-directory: packages/searxng
         run: bun run check
       - working-directory: packages/searxng
-        run: bun run test
-      - working-directory: packages/searxng
         run: bun run build
+      # Without the pinned platform package, so the tests for a missing binary run too. (Not --omit optional:
+      # TypeScript 7's compiler is an optional dependency as well.)
+      - working-directory: packages/searxng
+        run: rm -rf node_modules/@searxng-js && bun run test
 
   binary:
     strategy:
@@ -68,7 +69,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      - run: bun install --frozen-lockfile --omit optional
+      - run: bun install --frozen-lockfile
       - name: Client tests against the binary
         working-directory: packages/searxng
         run: SEARXNG_BINARY="$(jq -r .binary nuitka/build/build-info.json)" bun test
@@ -101,7 +102,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      - run: bun install --frozen-lockfile --omit optional
+      - run: bun install --frozen-lockfile
       - name: Client tests against the binary
         working-directory: packages/searxng
         run: SEARXNG_BINARY="$(jq -r .binary nuitka/build/build-info.json)" bun test

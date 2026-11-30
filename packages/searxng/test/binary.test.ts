@@ -43,8 +43,8 @@ describe("binary resolution", () => {
     }
   });
 
-  // package.json pins the published platform packages for sex, so these run only in an install without them
-  // (`bun install --omit optional`, as the searxng-ci workflow does).
+  // package.json pins the published platform packages for sex, so these run only where the host's is not
+  // installed (searxng-ci removes it before the tests).
   const host = TARGETS.find((t) => t.os === process.platform && t.cpu === process.arch);
   const installed = host !== undefined && isResolvable(`@searxng-js/${host.id}`);
   const missing = host !== undefined && !installed;
