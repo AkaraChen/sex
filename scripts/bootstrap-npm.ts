@@ -2,7 +2,7 @@
  * Idempotent bootstrap of npm packages and npm Trusted Publishing (OIDC) for the 4 monorepo library packages
  * (explicitly excluding packages/searxng, which has its own bootstrap and workflow):
  *
- *   bun run bootstrap:npm [--dry-run] [--placeholders-only] [--trust-only]
+ *   bun run bootstrap:npm [--dry-run] [--placeholders-only] [--trust-only] [--otp <code>]
  *
  * 1. For any package not yet on npm, publishes a placeholder 0.0.0, waits until the registry serves it, and deprecates it.
  * 2. Configures npm Trusted Publishing (`npm trust github`) pointing to AkaraChen/sex, `.github/workflows/release.yml`,
@@ -36,10 +36,13 @@ const { values } = parseArgs({
     "dry-run": { type: "boolean", default: false },
     "placeholders-only": { type: "boolean", default: false },
     "trust-only": { type: "boolean", default: false },
+    otp: { type: "string" },
   },
   strict: true,
   allowPositionals: false,
 });
+
+const otpArgs = values.otp ? [`--otp=${values.otp}`] : [];
 
 if (values["placeholders-only"] && values["trust-only"]) {
   fail("--placeholders-only and --trust-only cannot be combined");
@@ -232,10 +235,32 @@ try {
     } else {
       for (const [index, pkg] of packages.entries()) {
         const name = pkg.manifest.name;
-        const listRes = runCaptured(npmBin, ["trust", "list", name, "--json"]);
-        const combined = `${listRes.stdout}\n${listRes.stderr}`;
+        let listRes = runCaptured(npmBin, ["trust", "list", name, "--json", ...otpArgs]);
+        let combined = `${listRes.stdout}\n${listRes.stderr}`;
+        if (listRes.code !== 0 && /EOTP|one-time password/i.test(combined)) {
+          if (process.stdin.isTTY && process.stdout.isTTY) {
+            log(
+              `2FA confirmation required for ${name}; check "Skip 2FA for the next 5 minutes" in the browser prompt.`,
+            );
+            const interactiveCode = runInherited(npmBin, ["trust", "list", name]);
+            if (interactiveCode !== 0) fail(`failed 2FA confirmation for ${name}`);
+            listRes = runCaptured(npmBin, ["trust", "list", name, "--json", ...otpArgs]);
+            combined = `${listRes.stdout}\n${listRes.stderr}`;
+          } else {
+            let authUrl: string | undefined;
+            try {
+              const parsed = JSON.parse(listRes.stdout) as { error?: { authUrl?: string } };
+              authUrl = parsed.error?.authUrl;
+            } catch {
+              // ignore non-JSON stdout
+            }
+            fail(
+              `2FA (EOTP) required for ${name}.${authUrl ? ` Authenticate at ${authUrl} or pass --otp=<code>.` : " Run interactively in a TTY or pass --otp=<code>."}`,
+            );
+          }
+        }
         if (listRes.code !== 0) {
-          if (/E403|403 Forbidden|bypass 2FA/i.test(combined)) {
+          if (/E403|403 Forbidden/i.test(combined)) {
             fail(
               `npm trust endpoints returned 403 for ${name}. Granular Access Tokens that bypass 2FA cannot manage Trusted Publishing; log in interactively with \`npm login\` (with 2FA) and re-run \`bun run bootstrap:npm --trust-only\`.`,
             );
@@ -256,7 +281,7 @@ try {
         for (const entry of existing) {
           if (!entry.id) continue;
           log(`revoking mismatched trust configuration ${entry.id} on ${name}`);
-          const revokeCode = runInherited(npmBin, ["trust", "revoke", name, "--id", entry.id]);
+          const revokeCode = runInherited(npmBin, ["trust", "revoke", name, "--id", entry.id, ...otpArgs]);
           if (revokeCode !== 0) fail(`failed to revoke trust ${entry.id} on ${name}`);
         }
 
@@ -273,6 +298,7 @@ try {
           RELEASE_ENVIRONMENT,
           "--allow-publish",
           "--yes",
+          ...otpArgs,
         ]);
         if (trustCode !== 0) fail(`failed to configure trusted publishing for ${name}`);
 
