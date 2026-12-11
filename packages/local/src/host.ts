@@ -1,9 +1,11 @@
+import { type ChildProcess, spawn as spawnChild } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import type { Readable } from "node:stream";
 
 /** A firecrawl-local child process that answered `/health`. */
 export interface LocalServer {
@@ -100,22 +102,44 @@ export async function startServer(options: StartServerOptions = {}): Promise<Loc
     options.onOutput?.(line);
   };
 
-  let child: Child;
+  const [exe, ...args] = argv;
+  if (!exe) {
+    throw new StartServerError(`Could not start ${binary}: empty command`);
+  }
+
+  let child: ChildProcess;
   try {
-    child = spawn(argv, { ...process.env, ...options.env });
+    child = spawnChild(exe, args, {
+      env: { ...process.env, ...options.env },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
   } catch (err) {
     throw new StartServerError(`Could not start ${binary}: ${message(err)}`, "", { cause: err });
   }
 
-  const exited = child.exited;
-  void pump(child.stdout, note);
-  void pump(child.stderr, note);
+  let spawnError: Error | undefined;
+  const exited = new Promise<number>((resolve) => {
+    child.once("error", (err) => {
+      spawnError = err;
+      resolve(1);
+    });
+    child.once("exit", (code) => resolve(code ?? 1));
+  });
+  pump(child.stdout, note);
+  pump(child.stderr, note);
 
   const timeoutMs = options.timeoutMs ?? START_TIMEOUT_MS;
+  const healthAbort = new AbortController();
   try {
     await Promise.race([
-      waitForHealth(url, token, timeoutMs),
+      waitForHealth(url, token, timeoutMs, healthAbort.signal),
       exited.then((code) => {
+        if (spawnError) {
+          throw new StartServerError(`Could not start ${binary}: ${message(spawnError)}`, tail(), {
+            cause: spawnError,
+          });
+        }
         throw new StartServerError(
           `firecrawl-local exited with code ${code} before it was ready${tail() ? `: ${tail()}` : ""}`,
         );
@@ -124,28 +148,11 @@ export async function startServer(options: StartServerOptions = {}): Promise<Loc
   } catch (err) {
     kill(child, "SIGKILL");
     throw err instanceof StartServerError ? err : new StartServerError(message(err), tail(), { cause: err });
+  } finally {
+    healthAbort.abort();
   }
 
-  return { url, token, pid: child.pid, exited, stop: () => stop(child, exited) };
-}
-
-type Child = {
-  pid: number;
-  exitCode: number | null;
-  exited: Promise<number>;
-  kill(signal?: number | string): void;
-  stdout: ReadableStream<Uint8Array> | undefined;
-  stderr: ReadableStream<Uint8Array> | undefined;
-};
-
-function spawn(argv: readonly string[], env: Record<string, string | undefined>): Child {
-  const child = Bun.spawn([...argv], {
-    env,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return child as unknown as Child;
+  return { url, token, pid: child.pid ?? 0, exited, stop: () => stop(child, exited) };
 }
 
 /** On Linux `setpriv --pdeathsig TERM` makes the child die with sex even on SIGKILL. */
@@ -157,52 +164,74 @@ function command(binary: string, args: string[]): string[] {
   return [binary, ...args];
 }
 
-async function pump(stream: ReadableStream<Uint8Array> | undefined, note: (line: string) => void): Promise<void> {
+function pump(stream: Readable | null, note: (line: string) => void): void {
   if (!stream) return;
   const decoder = new TextDecoder();
   let buffer = "";
-  try {
-    const reader = stream.getReader();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) note(line.trimEnd());
-    }
-  } catch {
+  stream.on("data", (chunk: Uint8Array) => {
+    buffer += decoder.decode(chunk, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) note(line.trimEnd());
+  });
+  stream.on("end", () => {
+    buffer += decoder.decode();
+    if (buffer) note(buffer.trimEnd());
+  });
+  stream.on("error", () => {
     // The pipe closed with the process; whatever was read is enough.
-  }
-  if (buffer) note(buffer.trimEnd());
+  });
 }
 
-async function waitForHealth(url: string, token: string, timeoutMs: number): Promise<void> {
+async function waitForHealth(url: string, token: string, timeoutMs: number, signal: AbortSignal): Promise<void> {
   const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
+  while (!signal.aborted && Date.now() < until) {
     try {
       const response = await fetch(`${url}/health`, {
         headers: { authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(1000),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]),
       });
       if (response.ok) return;
     } catch {
       // Not up yet.
     }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (signal.aborted) return;
+    await sleep(250, signal);
   }
-  throw new StartServerError(`firecrawl-local did not answer /health within ${timeoutMs}ms`);
+  if (!signal.aborted) {
+    throw new StartServerError(`firecrawl-local did not answer /health within ${timeoutMs}ms`);
+  }
 }
 
-async function stop(child: Child, exited: Promise<number>): Promise<void> {
-  if (child.exitCode !== null) return;
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    timer.unref?.();
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function stop(child: ChildProcess, exited: Promise<number>): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
   kill(child, "SIGTERM");
   const forced = setTimeout(() => kill(child, "SIGKILL"), STOP_TIMEOUT_MS);
+  forced.unref?.();
   await exited.catch(() => 0);
   clearTimeout(forced);
 }
 
-function kill(child: Child, signal: string): void {
+function kill(child: ChildProcess, signal: NodeJS.Signals): void {
   try {
     child.kill(signal);
   } catch {
@@ -240,7 +269,7 @@ async function extract(binary: { version: string; sha256: string; file: string }
   const path = join(dir, "firecrawl-local");
   if (existsSync(path)) return path;
   await mkdir(dir, { recursive: true });
-  const bytes = new Uint8Array(await Bun.file(binary.file).arrayBuffer());
+  const bytes = await readFile(binary.file);
   const digest = createHash("sha256").update(bytes).digest("hex");
   if (digest !== binary.sha256) {
     throw new StartServerError(`The embedded firecrawl-local does not match its SHA-256 (got ${digest})`);

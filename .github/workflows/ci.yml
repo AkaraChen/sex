@@ -23,3 +23,18 @@ jobs:
       - run: bun run test
       - run: bun run build
       - run: ./dist/sex version
+
+  packages-node:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run build:packages
+      - run: bun run test:node
+      - run: bun run release --dry-run

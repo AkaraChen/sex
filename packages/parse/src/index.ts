@@ -1,5 +1,6 @@
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 
 /** The time one conversion has. */
 export interface ParseTime {
@@ -45,14 +46,6 @@ export class ParserTimeoutError extends Error {
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
-type Child = {
-  stdin: { write(chunk: Uint8Array): unknown; end(): unknown };
-  stdout: ReadableStream<Uint8Array> | undefined;
-  stderr: ReadableStream<Uint8Array> | undefined;
-  exited: Promise<number>;
-  kill(signal?: number | string): void;
-};
-
 /**
  * `/v2/parse` without a fork: the uploaded bytes go to the here-docs CLI on stdin, and its JSON answer
  * (`{ markdown, warnings }`) comes back. One process per file — OCR is a native engine, so it stays out of sex's
@@ -68,16 +61,35 @@ export class Parser {
   /** Converts one file. `filename` is only a format hint for the CLI, never a path sex reads. */
   async parse(file: { bytes: Uint8Array; filename: string }, time?: ParseTime): Promise<ParsedFile> {
     const argv = command(this.options.path);
-    let child: Child;
-    try {
-      child = Bun.spawn([...argv, "-", "--filename", file.filename, "--json"], {
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "pipe",
-      }) as unknown as Child;
-    } catch (err) {
-      throw new ParserUnavailableError(`Could not run ${argv[0]}: ${message(err)}`, { cause: err });
+    const [exe, ...prefix] = argv;
+    if (!exe) {
+      throw new ParserUnavailableError("here-docs executable path is empty");
     }
+
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(exe, [...prefix, "-", "--filename", file.filename, "--json"], {
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    } catch (err) {
+      throw new ParserUnavailableError(`Could not run ${exe}: ${message(err)}`, { cause: err });
+    }
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    child.stdout?.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr?.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    child.stdin?.on("error", () => {
+      // The child exited or failed to spawn before reading its input; its error/close handler reports why.
+    });
+
+    const done = new Promise<number | null>((resolve, reject) => {
+      child.once("error", (err) => {
+        reject(new ParserUnavailableError(`Could not run ${exe}: ${message(err)}`, { cause: err }));
+      });
+      child.once("close", (code) => resolve(code));
+    });
 
     let timedOut = false;
     const stop = () => {
@@ -97,16 +109,18 @@ export class Parser {
       Math.max(1, deadline),
     );
     const onAbort = () => stop();
-    time?.signal?.addEventListener("abort", onAbort, { once: true });
+    if (time?.signal?.aborted) stop();
+    else time?.signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
       try {
-        child.stdin.write(file.bytes);
-        child.stdin.end();
+        child.stdin?.end(file.bytes);
       } catch {
         // The child exited before reading its input; its exit code and stderr say why.
       }
-      const [stdout, stderr, code] = await Promise.all([drain(child.stdout), drain(child.stderr), child.exited]);
+      const code = await done;
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
       if (timedOut || time?.signal?.aborted) {
         throw new ParserTimeoutError(`here-docs did not finish within ${Math.round(deadline)}ms`);
       }
@@ -146,7 +160,7 @@ function answer(stdout: string): ParsedFile {
   };
 }
 
-/** `[executable, ...args]` for a path or a JS file that needs Bun (or Node) to run. */
+/** `[executable, ...args]` for a path or a JS file that needs Node (or Bun) to run. */
 function command(explicit?: string): string[] {
   if (explicit) return runnable(explicit);
   const found = which("here-docs");
@@ -158,16 +172,17 @@ function command(explicit?: string): string[] {
 
 function runnable(path: string): string[] {
   if (!/\.(?:[cm]?js|ts)$/.test(path)) return [path];
-  for (const runtime of ["bun", "node"]) {
+  const execName = basename(process.execPath);
+  const isNodeExec = /^node(?:\.exe)?$/i.test(execName) && existsSync(process.execPath);
+  const isJsRuntimeExec = /^(?:node|bun)(?:\.exe)?$/i.test(execName) && existsSync(process.execPath);
+  if (!("bun" in process.versions) && isNodeExec) return [process.execPath, path];
+  const candidates = process.platform === "win32" ? ["node.exe", "node", "bun.exe", "bun"] : ["node", "bun"];
+  for (const runtime of candidates) {
     const found = which(runtime);
     if (found) return [found, path];
   }
-  throw new ParserUnavailableError(`No bun or node on PATH to run ${path}`);
-}
-
-async function drain(stream: ReadableStream<Uint8Array> | undefined): Promise<string> {
-  if (!stream) return "";
-  return await new Response(stream).text();
+  if (isJsRuntimeExec) return [process.execPath, path];
+  throw new ParserUnavailableError(`No node or bun available to run ${path}`);
 }
 
 function which(name: string): string | undefined {

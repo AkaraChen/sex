@@ -65,7 +65,7 @@ test("a missing binary is ParserUnavailableError", async () => {
   expect(error).toBeInstanceOf(ParserUnavailableError);
 });
 
-test("a JS path is run with bun", async () => {
+test("a JS path is run with a JS runtime", async () => {
   // `here-docs`' own dist/cli.js is not executable in some installs; the parser picks a runtime for it.
   const js = join(dir, "cli.js");
   await writeFile(js, `console.log(JSON.stringify({ markdown: "from js", warnings: [] }));`);

@@ -9,14 +9,20 @@
   "scripts": {
     "dev": "bun apps/sex/src/cli.ts serve",
     "test": "bun test ./packages ./apps",
+    "test:node": "bun scripts/test-node.ts",
     "check": "tsc --noEmit",
     "build": "bun apps/sex/scripts/build.ts",
-    "format": "biome check --write packages apps",
-    "lint": "biome check packages apps"
+    "build:packages": "bun scripts/build-packages.ts",
+    "set-version": "bun scripts/set-version.ts",
+    "release": "bun scripts/release.ts",
+    "bootstrap:npm": "bun scripts/bootstrap-npm.ts",
+    "format": "biome check --write packages apps scripts",
+    "lint": "biome check packages apps scripts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
     "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.5",
     "typescript": "^7.0.2"
   }
 }
