@@ -12,9 +12,18 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
-    // The published package's `types` point at dist/, which only `npm pack` builds; type-check its sources here.
-    "paths": { "@searxng-js/searxng": ["./packages/searxng/src/index.ts"] }
+    // Published packages' `types` point at dist/, which only `build:packages` builds; type-check their sources here.
+    "paths": {
+      "@searxng-js/searxng": ["./packages/searxng/src/index.ts"],
+      "@searxng-js/searchkit": ["./packages/searchkit/src/index.ts"],
+      "@searxng-js/searchkit/testing": ["./packages/searchkit/src/testing.ts"],
+      "@searxng-js/sex-local": ["./packages/local/src/index.ts"],
+      "@searxng-js/sex-local/host": ["./packages/local/src/host.ts"],
+      "@searxng-js/sex-local/client": ["./packages/local/src/client.ts"],
+      "@searxng-js/sex-parse": ["./packages/parse/src/index.ts"],
+      "@searxng-js/sex-search": ["./packages/search/src/index.ts"]
+    }
   },
-  "include": ["packages/**/*.ts", "apps/**/*.ts"],
-  "exclude": ["**/*.gen.ts", "dist", "node_modules", "packages/searxng/dist", "packages/searxng/nuitka"]
+  "include": ["packages/**/*.ts", "apps/**/*.ts", "scripts/**/*.ts"],
+  "exclude": ["**/*.gen.ts", "dist", "node_modules", "packages/*/dist", "packages/searxng/nuitka"]
 }

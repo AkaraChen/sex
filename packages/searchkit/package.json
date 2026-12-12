@@ -1,17 +1,48 @@
 {
   "name": "@searxng-js/searchkit",
   "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "license": "MIT",
   "description": "Normalized multi-provider web search with explicit fallback and time budgets",
+  "license": "MIT",
+  "author": "akarachen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AkaraChen/sex.git",
+    "directory": "packages/searchkit"
+  },
+  "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./testing": "./src/testing.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "default": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
   },
-  "files": ["src"],
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.3"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
   "dependencies": {
     "ky": "^2.2.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

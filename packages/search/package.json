@@ -1,18 +1,44 @@
 {
   "name": "@searxng-js/sex-search",
   "version": "1.0.1",
-  "private": true,
-  "type": "module",
-  "license": "MIT",
   "description": "Search the web through SearXNG in the Firecrawl v2 search shape",
+  "license": "MIT",
+  "author": "akarachen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AkaraChen/sex.git",
+    "directory": "packages/search"
+  },
+  "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
-  "files": ["src"],
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.3"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
   "dependencies": {
-    "@searxng-js/searchkit": "workspace:*",
-    "@searxng-js/searxng": "workspace:*",
+    "@searxng-js/searchkit": "workspace:^",
+    "@searxng-js/searxng": "workspace:^",
     "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -1,7 +1,8 @@
 # sex
 
 Firecrawl v2 API, self-hosted: **firecrawl-local** (Rust child process) scrapes, **SearXNG** searches, and sex is the
-thin layer in front (HTTP, MCP, CLI, warnings). Bun only.
+thin layer in front (HTTP, MCP, CLI, warnings). The `apps/sex` binary is Bun-only; all `packages/*` libraries support
+Node (>= 20.3) and Bun.
 
 ## Layout
 
@@ -39,28 +40,35 @@ thin layer in front (HTTP, MCP, CLI, warnings). Bun only.
   `/v2/*`; search responses carry `provider`), `mcp.ts` (`web_fetch`, `web_search` over stdio), `cli.ts`,
   `scripts/build.ts`.
 
-Packages export TypeScript source (`exports: "./src/index.ts"`); there is no package build step (`packages/searxng`'s
-`dist/` exists only for npm; Bun resolves its `bun` condition to `src/`). Only the app is
-built (`bun run build` → `dist/sex`).
+Packages compile `dist/` (ESM `.js` + `.d.ts` via `tsc -p tsconfig.build.json`) for npm/Node (`types` and `default`
+export conditions) while keeping the `bun` condition pointed at `./src/*.ts`, so Bun development and `bun run build`
+(→ `dist/sex`) run directly against TypeScript sources.
 
 ## Commands
 
 - `bun install`
 - `bun run dev` — `apps/sex/src/cli.ts serve`
 - `bun run test` — `bun test ./packages ./apps` (mock HTTP servers; no Rust, Chrome or SearXNG needed)
-- `bun run check` — `tsc --noEmit`
+- `bun run check` — `tsc --noEmit` (root `tsconfig.json` maps all `@searxng-js/*` packages to `src/` via `paths`, so no pre-build is needed)
 - `bun run build` — `dist/sex`; `SEX_TARGET=bun-linux-x64` picks the platform,
   `SEX_LOCAL_BINARY=/path/to/firecrawl-local` embeds the binary
+- `bun run build:packages` — compiles `dist/` for all packages with `tsconfig.build.json` in dependency order
+- `bun run test:node` — runs Node 24 compatibility tests (`scripts/node-compat.test.mjs`) against `dist/` and validates `bun pm pack` tarballs
+- `bun run set-version <semver> [dir ...]` — bumps versions on the 4 publishable library packages (excludes `packages/searxng`)
+- `bun run release [--dry-run]` — publishes missing library package versions to npm (excludes `packages/searxng`)
+- `bun run bootstrap:npm [--dry-run]` — one-time `0.0.0` placeholder publish/deprecate and `npm trust github` setup for the 4 library packages
 - `bun run lint` / `bun run format` — Biome
 - `packages/searxng`: `bun run check|test|build` there (its own NodeNext `tsconfig.json`; `build` emits the npm
-  `dist/`). The root `tsconfig.json` maps `@searxng-js/searxng` to its `src` via `paths`, since the package's
-  `types` point at `dist/`. Real-binary tests: `SEARXNG_BINARY=/path/to/searxng bun test` (skipped otherwise).
+  `dist/`). Real-binary tests: `SEARXNG_BINARY=/path/to/searxng bun test` (skipped otherwise).
   Binary: `cd packages/searxng/nuitka && python build.py fetch && python build.py build && python smoke.py`.
-- CI: `.github/workflows/ci.yml` (check, lint, test, build). Release: pushing a `v*` tag runs
-  `.github/workflows/release.yml`, which builds `sex-linux-x64` and `sex-darwin-arm64` with SHA-256 files on native
-  runners. Only those two platforms have a prebuilt SearXNG. The release also runs
-  `cargo install firecrawl-local --version $FIRECRAWL_LOCAL_VERSION` and embeds that binary (`SEX_LOCAL_BINARY`), so
-  the published artifact carries an unmodified upstream build.
+- CI: `.github/workflows/ci.yml` runs `test` (Bun check, lint, test, build, `./dist/sex version`) and `packages-node`
+  (Node 24 `build:packages`, `test:node`, `release --dry-run`). Release: `.github/workflows/release.yml` isolates two flows:
+  1. `v*` tags (or `workflow_dispatch` with `tag`): `build` + `publish` jobs build `sex-linux-x64` and `sex-darwin-arm64`
+     with SHA-256 files on native runners (only those two platforms have a prebuilt SearXNG) and embed upstream
+     `firecrawl-local` (`cargo install firecrawl-local --version $FIRECRAWL_LOCAL_VERSION`).
+  2. `main` pushes (or `workflow_dispatch` without `tag`, optionally `dry_run: true`): `publish-packages` job publishes
+     the 4 library packages (`searchkit`, `local`, `parse`, `search`) in `environment: npm` via npm trusted publishing
+     (OIDC + `--provenance`, no token, skips already-published versions, pushes `<name>@<version>` git tags).
 - searxng CI/release: `searxng-ci.yml` runs on changes under `packages/searxng/**` (client against no platform
   package, Nuitka build + smoke + client tests on linux/macOS/Windows). `searxng-release.yml` runs on
   **`searxng-v<version>`** tags (must equal `packages/searxng/package.json`'s version; `-pre.N` → dist-tag `pre` and
@@ -71,10 +79,11 @@ built (`bun run build` → `dist/sex`).
 
 ## Rules
 
-- **Bun only.** No Node support, no per-package `dist`, no npm publishing machinery. Use `Bun.spawn`, `Bun.file`,
-  `Bun.serve`, `bun:sqlite` if a cache ever comes back. **The one exception is `packages/searxng`**: the only package
-  published to npm. It supports Node (>= 20.3) as well as Bun, builds a `dist/` for npm, and keeps its publishing
-  scripts and Python/Nuitka build inside its own directory. Nothing else in the repo gets publishing machinery, and
+- **App is Bun-only; library packages support Node + Bun.** Keep `apps/sex` Bun-only (`Bun.serve`, `Bun.file`,
+  single-file `bun build --compile`). All `packages/*` libraries (`searchkit`, `local`, `parse`, `search`, `searxng`)
+  must use standard Node APIs in `src/` (no `Bun.*` or `bun:*` calls), support Node (>= 20.3) and Bun, and build
+  `dist/` via `tsc -p tsconfig.build.json`. `packages/searxng` keeps its own Python/Nuitka build and
+  `searxng-release.yml` (`searxng-v*`) pipeline and is explicitly excluded from root release/version/bootstrap scripts;
   nothing outside `packages/searxng` touches Python.
 - **One seam.** Nothing outside `packages/local` may import `firecrawl-local` details or fetch its routes. A second
   scraper is a new implementation of that package, not an `if` in the app.
