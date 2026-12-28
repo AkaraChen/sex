@@ -19,6 +19,7 @@ export { deepseek } from "./deepseek.ts";
 export { SearchError } from "./errors.ts";
 export { exa } from "./exa.ts";
 export { firecrawl } from "./firecrawl.ts";
+export { keenable } from "./keenable.ts";
 export { linkup } from "./linkup.ts";
 export { parallel } from "./parallel.ts";
 export { perplexity } from "./perplexity.ts";
