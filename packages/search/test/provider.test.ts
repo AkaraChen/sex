@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as searchkit from "@searxng-js/searchkit";
-import { ProviderBackend } from "../src/backends/provider.ts";
+import { PROVIDERS, ProviderBackend } from "../src/backends/provider.ts";
 import { SearchBackendError, type SearchRequest } from "../src/search.ts";
 
 interface Captured {
@@ -190,4 +190,47 @@ test("explicit caller abort stays non-transient and wins over an expired deadlin
   expect(early).toBeInstanceOf(SearchBackendError);
   expect((early as SearchBackendError).transient).toBe(false);
   expect(((early as SearchBackendError).cause as searchkit.SearchError).code).toBe("aborted");
+});
+
+test("PROVIDERS.keenable forwards one includeDomain and excludeDomains with warning on overflow", async () => {
+  const originalFetch = globalThis.fetch;
+  const seen: {
+    url?: string;
+    apiKey?: string | null;
+    body?: Record<string, unknown>;
+  } = {};
+  globalThis.fetch = (async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    seen.url = request.url;
+    seen.apiKey = request.headers.get("x-api-key");
+    seen.body = (await request.json()) as Record<string, unknown>;
+    return Response.json({
+      id: "srh_provider-test",
+      results: [{ url: "https://a.test/post", title: "Alpha", snippet: "summary" }],
+    });
+  }) as typeof fetch;
+
+  try {
+    const factory = PROVIDERS.keenable;
+    expect(factory).toBeDefined();
+    const keenableBackend = new ProviderBackend(factory!("keen_k"), 5_000);
+    expect(keenableBackend.id).toBe("keenable");
+    const { data, warnings } = await keenableBackend.search({
+      query: "test",
+      includeDomains: ["a.test", "b.test"],
+      excludeDomains: ["c.test"],
+    });
+    expect(seen.url).toBe("https://api.keenable.ai/v1/search");
+    expect(seen.apiKey).toBe("keen_k");
+    expect(seen.body).toMatchObject({
+      query: "test",
+      max_results: 10,
+      site: "a.test",
+      exclude_domains: ["c.test"],
+    });
+    expect(warnings.join("; ")).toContain("Only the first 1 includeDomains are searched");
+    expect(data.web).toEqual([{ url: "https://a.test/post", title: "Alpha", description: "summary", position: 1 }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

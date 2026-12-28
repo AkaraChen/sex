@@ -17,7 +17,7 @@ A self-hosted Firecrawl v2 API in three processes:
 ```
 
 - **firecrawl-local** 抓取：fetch、浏览器、清洗、文档解析。它是 Firecrawl 官方的 Rust 重写，跟云端共用 `apps/api/native` 的清洗代码。
-- **搜索默认 SearXNG**，`SEX_SEARCH_PROVIDER` 可换成 tavily / brave / exa 等十四家（`packages/searchkit`，fork 自 Belweave/searchSDK，MIT 署名保留）。这是 firecrawl-local 唯一交给 Firecrawl 云的东西，sex 在本地答掉。配了 provider 时链尾自动垫 SearXNG 兜底（`!searxng` 可关）；什么都没配就是纯 SearXNG，行为和以前完全一致。
+- **搜索默认 SearXNG**，`SEX_SEARCH_PROVIDER` 可换成 tavily / brave / exa 等十五家（`packages/searchkit`，fork 自 Belweave/searchSDK，MIT 署名保留）。这是 firecrawl-local 唯一交给 Firecrawl 云的东西，sex 在本地答掉。配了 provider 时链尾自动垫 SearXNG 兜底（`!searxng` 可关）；什么都没配就是纯 SearXNG，行为和以前完全一致。
 - **here-docs** 转换上传的文件（`/v2/parse`）。另一个子进程，MIT，底层就是 `@firecrawl/anydoc` 与 `@firecrawl/pdf-inspector`。
 - **sex** 只做中间那层：HTTP API、MCP、CLI，以及两边对不上的东西的告警。
 
@@ -134,7 +134,7 @@ bun run lint    # Biome
 
 - `packages/local` — 唯一知道 firecrawl-local 存在的地方：spawn、`/health`、token、重启与冷却、嵌入、HTTP 客户端。
 - `packages/parse` — 把上传的字节喂给 here-docs 子进程，拿回 `{ markdown, warnings }`；OCR 引擎不进 sex 的进程。
-- `packages/searchkit` — fork 自 Belweave/searchSDK（MIT，fork 于 rev `05f9324`）的归一化多 provider 搜索：`createSearch`（fallback + 超时，整个编排就 index.ts 那 ~100 行）、14 个适配器、错误码分类。代码归我们所有，按 sex 的需要演化，`NOTICE` 记 fork 版本与改动。
+- `packages/searchkit` — fork 自 Belweave/searchSDK（MIT，fork 于 rev `05f9324`）的归一化多 provider 搜索：`createSearch`（fallback + 超时，整个编排就 index.ts 那 ~100 行）、15 个适配器、错误码分类。代码归我们所有，按 sex 的需要演化，`NOTICE` 记 fork 版本与改动。
 - `packages/search` — 托管 SearXNG + Firecrawl v2 search 形状 + 搜索链（`SearchChain`、后端、显式的 `withSearxngFallback`）。
 - `apps/sex` — `engine.ts`（组链、过滤与转发）、`http.ts`、`mcp.ts`、`cli.ts`。apps 层默认给链垫上 SearXNG；库层零魔法。
 

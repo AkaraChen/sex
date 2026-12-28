@@ -13,7 +13,7 @@ Node (>= 20.3) and Bun.
   start, restart after exit, 3 failures/60 s → 30 s cooldown). Forced `FIRECRAWL_CLOUD=off`. No egress code: SSRF
   is firecrawl-local's `guard.rs`.
 - `packages/searchkit` (`@searxng-js/searchkit`) — a fork of Belweave/searchSDK (MIT, forked at rev `05f9324`;
-  attribution and the change log live in its `NOTICE`). The normalized `SearchProvider` contract, thirteen provider
+  attribution and the change log live in its `NOTICE`). The normalized `SearchProvider` contract, fifteen provider
   adapters, and `createSearch` — explicit fallback and two time budgets, ~100 lines, no cache/dedup/batch. The code
   is ours: it evolves to serve sex, upstream is a reference. Adopt upstream work by cherry-picking and noting the
   revision.

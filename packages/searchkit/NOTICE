@@ -38,3 +38,5 @@ the revision here. Changes since the fork so far:
   construction.
 - Added the `deepseek` adapter (`src/deepseek.ts`) for DeepSeek's standalone Search API
   (`POST https://api.deepseek.com/v1/tools/search`).
+- Added the `keenable` adapter (`src/keenable.ts`) for Keenable's Web Search API
+  (`POST https://api.keenable.ai/v1/search`).
