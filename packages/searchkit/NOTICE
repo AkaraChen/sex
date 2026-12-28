@@ -36,3 +36,5 @@ the revision here. Changes since the fork so far:
   chain owns fallback and sex asks for nothing more. The provider-response re-validation
   (`validateProviderResponse`) went with it — our adapters build responses that fit by
   construction.
+- Added the `deepseek` adapter (`src/deepseek.ts`) for DeepSeek's standalone Search API
+  (`POST https://api.deepseek.com/v1/tools/search`).

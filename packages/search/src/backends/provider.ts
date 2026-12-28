@@ -2,6 +2,7 @@ import {
   brave,
   context as contextdev,
   createSearch,
+  deepseek,
   exa,
   firecrawl,
   linkup,
@@ -24,6 +25,7 @@ import { SearchBackendError } from "../search.ts";
 export const PROVIDERS: Record<string, (apiKey: string) => SearchProvider> = {
   brave: (apiKey) => brave({ apiKey }),
   context: (apiKey) => contextdev({ apiKey }),
+  deepseek: (apiKey) => deepseek({ apiKey }),
   exa: (apiKey) => exa({ apiKey }),
   firecrawl: (apiKey) => firecrawl({ apiKey }),
   linkup: (apiKey) => linkup({ apiKey }),

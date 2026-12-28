@@ -15,6 +15,7 @@ import { positiveInteger, validateRequest } from "./validation.ts";
 // Provider adapters, one named export each; the registry in @searxng-js/sex-search maps names to them.
 export { brave } from "./brave.ts";
 export { context } from "./context.ts";
+export { deepseek } from "./deepseek.ts";
 export { SearchError } from "./errors.ts";
 export { exa } from "./exa.ts";
 export { firecrawl } from "./firecrawl.ts";
