@@ -1,6 +1,6 @@
 {
   "name": "@searxng-js/searchkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Normalized multi-provider web search with explicit fallback and time budgets",
   "license": "MIT",
   "author": "akarachen",

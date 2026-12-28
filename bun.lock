@@ -13,7 +13,7 @@
     },
     "apps/sex": {
       "name": "@searxng-js/sex",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "dependencies": {
         "@modelcontextprotocol/server": "^2.4.0",
         "@searxng-js/sex-local": "workspace:*",
@@ -26,18 +26,18 @@
     },
     "packages/local": {
       "name": "@searxng-js/sex-local",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "dependencies": {
         "ky": "^2.2.0",
       },
     },
     "packages/parse": {
       "name": "@searxng-js/sex-parse",
-      "version": "1.0.1",
+      "version": "1.1.0",
     },
     "packages/search": {
       "name": "@searxng-js/sex-search",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "dependencies": {
         "@searxng-js/searchkit": "workspace:*",
         "@searxng-js/searxng": "workspace:*",
@@ -46,7 +46,7 @@
     },
     "packages/searchkit": {
       "name": "@searxng-js/searchkit",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "ky": "^2.2.0",
       },

@@ -1,6 +1,6 @@
 {
   "name": "@searxng-js/sex-parse",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Convert an uploaded file to Markdown by running the here-docs CLI as a subprocess",
   "license": "MIT",
   "author": "akarachen",

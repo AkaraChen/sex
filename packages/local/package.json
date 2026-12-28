@@ -1,6 +1,6 @@
 {
   "name": "@searxng-js/sex-local",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Run firecrawl-local as a managed child process and talk to its API",
   "license": "MIT",
   "author": "akarachen",
