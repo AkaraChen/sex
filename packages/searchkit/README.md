@@ -1,6 +1,6 @@
 # @searxng-js/searchkit
 
-Normalized multi-provider web search: one `SearchProvider` contract, thirteen adapters, and a
+Normalized multi-provider web search: one `SearchProvider` contract, fourteen adapters, and a
 `createSearch` orchestrator that is a ~100-line loop — explicit fallback and two time budgets,
 nothing else. Runs on Node (>= 20.3) and Bun; outbound HTTP is [ky](https://github.com/sindresorhus/ky)'s job (the
 one dependency), and `sideEffects: false` means a bundle keeps only the adapters it imports.
